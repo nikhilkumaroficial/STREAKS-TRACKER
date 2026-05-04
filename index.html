@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+body {
+    margin:0;
+    font-family: Arial;
+    background:#0f172a;
+    background-size:cover;
+    background-position:center;
+    color:white;
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    height:100vh;
+}
+
+#file { display:none; }
+
+.settings-icon {
+    position:fixed;
+    top:15px;
+    right:15px;
+    font-size:22px;
+    cursor:pointer;
+}
+
+.panel {
+    position:fixed;
+    top:50px;
+    right:15px;
+    background:rgba(0,0,0,0.9);
+    padding:12px;
+    border-radius:10px;
+    display:none;
+    width:240px;
+}
+
+.panel button, select, input {
+    width:100%;
+    margin-top:8px;
+    padding:6px;
+}
+
+.card {
+    background:rgba(0,0,0,0.6);
+    padding:20px;
+    border-radius:15px;
+    width:90%;
+    max-width:360px;
+    text-align:center;
+}
+
+button {
+    border-radius:14px;
+    padding:10px;
+    border:none;
+    cursor:pointer;
+}
+
+.main { background:#22c55e; color:white; margin-top:10px;}
+.reset { background:#ef4444; color:white; margin-top:10px;}
+.blue { background:#3b82f6; color:white; margin-top:10px;}
+.orange { background:#f59e0b; color:white; margin-top:10px;}
+</style>
+</head>
+
+<body>
+
+<div class="settings-icon" onclick="toggle()">⚙️</div>
+
+<div class="panel" id="panel">
+
+    <select id="selector" onchange="switchStreak()"></select>
+
+    <button class="orange" onclick="addStreak()">➕ Add Streak</button>
+    <button class="reset" onclick="deleteStreak()">🗑 Delete Streak</button>
+
+    <button class="blue" onclick="openFile()">Set Wallpaper</button>
+    <button class="reset" onclick="removeWallpaper()">Remove Wallpaper</button>
+
+    <div id="editor" style="display:none">
+        <hr>
+        <label>Zoom</label>
+        <input type="range" min="1" max="3" step="0.1" id="zoom">
+
+        <label>X</label>
+        <input type="range" min="0" max="100" id="posX">
+
+        <label>Y</label>
+        <input type="range" min="0" max="100" id="posY">
+
+        <button class="orange" onclick="saveWallpaper()">✅ Save Wallpaper</button>
+    </div>
+
+</div>
+
+<div class="card">
+    <h2 id="title"></h2>
+    <h1 id="streak"></h1>
+    <p id="status"></p>
+    <p id="last"></p>
+
+    <button class="main" onclick="mark()">Mark Completed</button>
+    <button class="reset" onclick="resetCurrent()">Reset This</button>
+</div>
+
+<input type="file" id="file" accept="image/*">
+
+<script>
+// ===== STORAGE =====
+function getData(){
+    return JSON.parse(localStorage.getItem("streaks") || '{"current":null,"list":{}}');
+}
+
+function saveData(d){
+    localStorage.setItem("streaks", JSON.stringify(d));
+}
+
+// ===== DATE (UPDATED FORMAT) =====
+function today(){
+    let d=new Date();
+    return String(d.getDate()).padStart(2,'0') + "-" +
+           String(d.getMonth()+1).padStart(2,'0') + "-" +
+           d.getFullYear();
+}
+
+// ✅ SAFE PARSE FOR DD-MM-YYYY
+function parseDate(str){
+    let [dd, mm, yyyy] = str.split("-");
+    return new Date(yyyy, mm-1, dd);
+}
+
+function diff(a,b){
+    return Math.floor((parseDate(b)-parseDate(a))/(1000*60*60*24));
+}
+
+// ===== INIT =====
+function init(){
+    let d=getData();
+    if(!d.current){
+        let id=Date.now().toString();
+        d.current=id;
+        d.list[id]={name:"Main",streak:0,last:null,done:false,wall:null,zoom:1,x:50,y:50};
+        saveData(d);
+    }
+}
+
+// ===== LOAD =====
+function load(){
+    let d=getData();
+    let cur=d.list[d.current];
+    let t=today();
+
+    if(cur.last!==t) cur.done=false;
+
+    if(cur.last){
+        if(diff(cur.last,t)>1) cur.streak=0;
+    }
+
+    document.getElementById("title").innerText=cur.name;
+    document.getElementById("streak").innerText="🔥 "+cur.streak+" days";
+    document.getElementById("status").innerText=cur.done?"Completed today":"Not completed";
+    document.getElementById("last").innerText="Last: "+(cur.last||"Never");
+
+    // wallpaper
+    if(cur.wall){
+        document.body.style.backgroundImage=`url(${cur.wall})`;
+        document.body.style.backgroundSize=`${cur.zoom*100}%`;
+        document.body.style.backgroundPosition=`${cur.x}% ${cur.y}%`;
+    } else {
+        document.body.style.background="#0f172a";
+        document.body.style.backgroundImage="none";
+    }
+
+    updateSelector();
+    saveData(d);
+}
+
+// ===== MARK =====
+function mark(){
+    let d=getData();
+    let cur=d.list[d.current];
+    let t=today();
+
+    if(cur.done) return;
+
+    if(cur.last){
+        let df=diff(cur.last,t);
+        if(df===1) cur.streak++;
+        else if(df>1) cur.streak=1;
+    } else cur.streak=1;
+
+    cur.last=t;
+    cur.done=true;
+
+    saveData(d);
+    load();
+}
+
+// ===== RESET =====
+function resetCurrent(){
+    if(!confirm("Reset this streak?")) return;
+
+    let d=getData();
+    let cur=d.list[d.current];
+
+    cur.streak=0;
+    cur.last=null;
+    cur.done=false;
+
+    saveData(d);
+    load();
+}
+
+// ===== ADD =====
+function addStreak(){
+    let name=prompt("Streak name:");
+    if(!name) return;
+
+    let d=getData();
+    let id=Date.now().toString();
+
+    d.list[id]={name,streak:0,last:null,done:false,wall:null,zoom:1,x:50,y:50};
+    d.current=id;
+
+    saveData(d);
+    load();
+}
+
+// ===== DELETE =====
+function deleteStreak(){
+    let d=getData();
+
+    if(Object.keys(d.list).length===1){
+        alert("At least one streak required");
+        return;
+    }
+
+    delete d.list[d.current];
+    d.current=Object.keys(d.list)[0];
+
+    saveData(d);
+    load();
+}
+
+// ===== SWITCH =====
+function switchStreak(){
+    let d=getData();
+    d.current=document.getElementById("selector").value;
+    saveData(d);
+    load();
+}
+
+function updateSelector(){
+    let d=getData();
+    let s=document.getElementById("selector");
+    s.innerHTML="";
+
+    for(let id in d.list){
+        let o=document.createElement("option");
+        o.value=id;
+        o.innerText=d.list[id].name;
+        if(id===d.current) o.selected=true;
+        s.appendChild(o);
+    }
+}
+
+// ===== WALLPAPER =====
+function openFile(){
+    document.getElementById("file").click();
+}
+
+document.getElementById("file").onchange=e=>{
+    let file=e.target.files[0];
+    if(!file) return;
+
+    let r=new FileReader();
+    r.onload=ev=>{
+        let d=getData();
+        let cur=d.list[d.current];
+
+        cur.wall=ev.target.result;
+        cur.zoom=1;
+        cur.x=50;
+        cur.y=50;
+
+        saveData(d);
+        document.getElementById("editor").style.display="block";
+        load();
+    };
+    r.readAsDataURL(file);
+};
+
+function saveWallpaper(){
+    document.getElementById("editor").style.display="none";
+    toggle();
+}
+
+function removeWallpaper(){
+    let d=getData();
+    d.list[d.current].wall=null;
+    saveData(d);
+    load();
+}
+
+// sliders
+["zoom","posX","posY"].forEach((id,i)=>{
+    document.getElementById(id).oninput=e=>{
+        let d=getData();
+        let cur=d.list[d.current];
+
+        if(id==="zoom") cur.zoom=parseFloat(e.target.value);
+        if(id==="posX") cur.x=parseFloat(e.target.value);
+        if(id==="posY") cur.y=parseFloat(e.target.value);
+
+        saveData(d);
+        load();
+    };
+});
+
+// ===== UI =====
+function toggle(){
+    let p=document.getElementById("panel");
+    p.style.display=p.style.display==="block"?"none":"block";
+}
+
+// ===== RUN =====
+init();
+load();
+</script>
+
+</body>
+</html>
